@@ -30,30 +30,46 @@ Config (env vars only, no secrets in code):
     PORT       — public port for nginx (Render sets this)
     TOKEN_DIR  — where token files + cached media live
                  (default: system temp dir / tiktok-tokens)
-    SECRET_KEY — HMAC key for signed homepage tokens. REQUIRED in
-                 production (set it on Render): without it each
-                 gunicorn worker generates its own random key and
-                 tokens minted by one worker fail on the other.
-                 Local dev only: a random key is generated per
-                 process if SECRET_KEY is unset.
+    SECRET_KEY — HMAC key for signed homepage tokens. REQUIRED:
+                 must be set (at least 32 chars) or the app fails
+                 fast at startup. Local dev only: set
+                 ALLOW_DEV_SECRET=1 to use a random per-process key.
+    ALLOW_DEV_SECRET — "1" allows the ephemeral random-key fallback
+                 for local development only. Never set it in
+                 production: each gunicorn worker would generate its
+                 own key and tokens minted by one worker would fail
+                 on the other.
 
 Abuse protection (see README for the honest limit):
   * Strict Origin/Referer check on /api/download, /get and
     /api/page-token — only this site's own origins are allowed.
   * Single-use homepage tokens: the page fetches one token on load
     and must send it (X-Download-Token) with /api/download. A token
-    is HMAC-signed, expires in 5 minutes, is bound to the visitor's
-    IP + User-Agent hash, and is deleted on first use.
+    is HMAC-signed (payload version "v1"), expires in 5 minutes, is
+    bound to the visitor's IP + User-Agent hash, and is claimed
+    atomically (os.rename) so it can only be used once, even by
+    parallel requests. HMAC is verified BEFORE the token is
+    consumed, so a forged token does not burn a legitimate one.
+  * Download (/get) tokens are bound to the same IP + User-Agent
+    hash, expire in 10 minutes, and are multi-use within that
+    window so re-click/retry still works. Sharing a link shares
+    the download for 10 minutes to that same IP/UA.
+  * Rate limiting is enforced in nginx (authoritative, shared) and
+    in Flask (per-worker defence-in-depth, 2x effective with
+    2 workers — see README).
   This stops casual integration into other websites and browser-based
   abuse. It does NOT make the API 100% un-stealable: a determined
   attacker calling server-side with curl can fetch a homepage token,
   spoof Origin/Referer, and use it — Origin headers are trivially
   forgeable outside a browser. Real bot protection would need a
   CAPTCHA (e.g. Cloudflare Turnstile, not wired up — no keys given).
+  User-Agent binding is a soft fingerprint only, not authentication:
+  a User-Agent is trivially spoofed.
 """
 
 import hashlib
 import hmac
+import ipaddress
 import json
 import logging
 import os
@@ -80,17 +96,35 @@ TOKEN_DIR = os.environ.get(
 os.makedirs(TOKEN_DIR, exist_ok=True)
 
 # --- Homepage (page) tokens ----------------------------------------------
-# HMAC key: env var in production, random per-process fallback for
-# local dev only. NEVER hardcode a real secret here.
+# HMAC key: env var, REQUIRED. NEVER hardcode a real secret here.
+# F7/F10: fail fast if the key is missing or too short, so a bad
+# deploy is loud instead of serving intermittent 403s. The random
+# per-process fallback exists ONLY for local development, gated
+# behind ALLOW_DEV_SECRET=1 — never set that in production.
 SECRET_KEY = os.environ.get("SECRET_KEY")
-if not SECRET_KEY:
+if SECRET_KEY:
+    if len(SECRET_KEY) < 32:
+        raise SystemExit(
+            "SECRET_KEY must be at least 32 characters long; "
+            "set a long random SECRET_KEY env var."
+        )
+elif os.environ.get("ALLOW_DEV_SECRET") == "1":
     SECRET_KEY = secrets.token_hex(32)
     logger.warning(
         "SECRET_KEY not set — using an ephemeral random key "
-        "(local dev only). Set SECRET_KEY in production, or tokens "
-        "minted by one gunicorn worker will fail on the other."
+        "because ALLOW_DEV_SECRET=1 (local dev only). Never set "
+        "ALLOW_DEV_SECRET in production: tokens minted by one "
+        "gunicorn worker will fail on the other."
+    )
+else:
+    raise SystemExit(
+        "SECRET_KEY is not set. Set the SECRET_KEY env var to a "
+        "long random string (at least 32 characters), or set "
+        "ALLOW_DEV_SECRET=1 for local development only."
     )
 PAGE_TOKEN_TTL_SECONDS = 300  # 5 minutes, single-use
+MAX_PAGE_TOKENS_PER_IP = 5  # F4: outstanding page tokens per IP
+MAX_TOKEN_FILES = 2000  # F6: hard cap on files in TOKEN_DIR
 
 # --- CORS -----------------------------------------------------------------
 # Same-origin in the deployed site (Flask serves the page and the API),
@@ -174,6 +208,11 @@ def _origin_check_ok():
 # --- Rate limiting ---------------------------------------------------------
 # Simple in-memory per-IP limits, per process, like TwitterDown.
 # /api/download 10/min, /get 30/min. /health is unlimited.
+# F3: nginx limit_req is the AUTHORITATIVE limiter (shared across
+# workers); this Flask limiter is per-worker defence-in-depth, so
+# with 2 gunicorn workers its effective ceiling is 2x the nominal
+# limit. The dict is pruned on every call so rotating IPs cannot
+# grow it without bound.
 _RATE_LIMITS = {"download": (10, 60), "get": (30, 60)}
 _requests_by_ip = {}
 
@@ -181,6 +220,15 @@ _requests_by_ip = {}
 def _rate_limited(ip, bucket):
     limit, window_seconds = _RATE_LIMITS[bucket]
     now = time.time()
+    # F3: drop stale buckets so _requests_by_ip cannot grow forever.
+    for key in list(_requests_by_ip):
+        b, _ip = key
+        _, w = _RATE_LIMITS[b]
+        window = _requests_by_ip[key]
+        while window and window[0] <= now - w:
+            window.popleft()
+        if not window:
+            del _requests_by_ip[key]
     key = (bucket, ip)
     window = _requests_by_ip.setdefault(key, deque())
     while window and window[0] <= now - window_seconds:
@@ -191,22 +239,62 @@ def _rate_limited(ip, bucket):
     return False
 
 
+def _normalize_ip(value):
+    """Normalise an IP string (IPv4/IPv6) for storage and comparison.
+    Returns the canonical string, or None if it is not a valid IP."""
+    if not value:
+        return None
+    try:
+        return str(ipaddress.ip_address(value.strip()))
+    except ValueError:
+        return None
+
+
 def _client_ip():
-    # Nginx (real_ip) sets X-Real-IP to the true client; fall back to the
-    # last address in X-Forwarded-For, then the socket address.
+    """Real client IP, hardened (F5/F8).
+
+    Flask only ever talks to local nginx (gunicorn binds
+    127.0.0.1), so proxy headers are trusted ONLY when the socket
+    peer is the loopback address. Otherwise the socket address
+    itself is the client — an attacker cannot spoof it.
+    When the request did come from local nginx, prefer X-Real-IP
+    (nginx sets it to $remote_addr after its own real_ip logic)
+    over the X-Forwarded-For chain.
+    User-Agent binding (see _ua_hash) is a soft fingerprint only,
+    not authentication: a User-Agent is trivially spoofed.
+    """
+    remote = request.remote_addr or "unknown"
+    if remote not in ("127.0.0.1", "::1"):
+        return _normalize_ip(remote) or "unknown"
+    real_ip = _normalize_ip(request.headers.get("X-Real-IP"))
+    if real_ip:
+        return real_ip
     forwarded = request.headers.get("X-Forwarded-For")
     if forwarded:
-        return forwarded.split(",")[-1].strip()
-    return request.remote_addr or "unknown"
+        # Nginx appends its $remote_addr (the true client, after
+        # real_ip) to the end of the chain, so the last entry is
+        # the client — but only because we verified the peer is
+        # local nginx above.
+        last = forwarded.split(",")[-1].strip()
+        return _normalize_ip(last) or "unknown"
+    return _normalize_ip(remote) or "unknown"
 
 
 # --- Single-use homepage tokens -------------------------------------------
 # Token format: <nonce>.<exp>.<hmac-hex>
-#   hmac = HMAC-SHA256(SECRET_KEY, "nonce|exp|ip|ua_hash")
+#   hmac = HMAC-SHA256(SECRET_KEY, "v1|nonce|exp|ip|ua_hash")
+#   (F7: "v1" version prefix — tokens minted before this change are
+#   invalid after deploy; with a 5-minute TTL that hard cutover is
+#   acceptable and is documented in the README.)
 # The nonce's record lives as a file in TOKEN_DIR (same shared-dir
 # pattern as /get tokens, so both gunicorn workers see it):
 #   page-<nonce>.json  {"exp", "ip", "ua_hash"}
-# Validation deletes the file first, so a token can only be used once.
+# F1: validation claims the record atomically with os.rename() —
+# only the caller whose rename succeeds owns the token, so two
+# parallel requests presenting the same token cannot both pass.
+# The HMAC is verified BEFORE the token is consumed: a forged
+# token does not burn a legitimate one (the claimed file is
+# restored on any validation failure).
 # Expiry is 5 minutes; expired records are pruned on mint.
 
 _PAGE_TOKEN_RE = re.compile(r"^[A-Za-z0-9_-]{16,64}\.\d+\.[0-9a-f]{64}$")
@@ -221,16 +309,54 @@ def _page_token_path(nonce):
     return os.path.join(TOKEN_DIR, "page-%s.json" % nonce)
 
 
+def _token_dir_file_count():
+    try:
+        return len(os.listdir(TOKEN_DIR))
+    except OSError:
+        return 0
+
+
+def _outstanding_page_tokens(ip):
+    """Number of live (unexpired) page-token records for one IP."""
+    now = time.time()
+    count = 0
+    try:
+        names = os.listdir(TOKEN_DIR)
+    except OSError:
+        return 0
+    for name in names:
+        if not name.startswith("page-") or not name.endswith(".json"):
+            continue
+        try:
+            with open(os.path.join(TOKEN_DIR, name)) as fh:
+                record = json.load(fh)
+        except (ValueError, OSError):
+            continue
+        if record.get("ip") == ip and record.get("exp", 0) >= now:
+            count += 1
+    return count
+
+
 def _mint_page_token(ip, ua_hash):
+    """Mint a page token, or return None if a cap refuses it (F4/F6).
+    The record is written to a temp file and atomically renamed
+    into place (os.replace), so no reader ever sees a partial file."""
+    if _token_dir_file_count() > MAX_TOKEN_FILES:
+        return None
     nonce = secrets.token_urlsafe(24)
     exp = int(time.time()) + PAGE_TOKEN_TTL_SECONDS
-    payload = "%s|%d|%s|%s" % (nonce, exp, ip, ua_hash)
+    payload = "v1|%s|%d|%s|%s" % (nonce, exp, ip, ua_hash)
     sig = hmac.new(
         SECRET_KEY.encode("utf-8"), payload.encode("utf-8"), hashlib.sha256
     ).hexdigest()
     record = {"exp": exp, "ip": ip, "ua_hash": ua_hash}
-    with open(_page_token_path(nonce), "w") as fh:
+    tmp_path = os.path.join(
+        TOKEN_DIR, "page-%s.tmp-%d-%s" % (nonce, os.getpid(), secrets.token_hex(4))
+    )
+    final_path = _page_token_path(nonce)
+    with open(tmp_path, "w") as fh:
         json.dump(record, fh)
+    os.replace(tmp_path, final_path)
     return "%s.%d.%s" % (nonce, exp, sig)
 
 
@@ -241,9 +367,21 @@ def _prune_page_tokens():
     except OSError:
         return
     for name in names:
-        if not name.startswith("page-") or not name.endswith(".json"):
+        if not name.startswith("page-"):
             continue
         path = os.path.join(TOKEN_DIR, name)
+        # F1: claimed files left behind by a crashed validator are
+        # stale after 10 minutes; fresh ones are in-flight, leave
+        # them alone.
+        if ".claimed-" in name:
+            try:
+                if os.path.getmtime(path) < now - 600:
+                    os.remove(path)
+            except OSError:
+                pass
+            continue
+        if not name.endswith(".json"):
+            continue
         try:
             with open(path) as fh:
                 record = json.load(fh)
@@ -259,36 +397,69 @@ def _prune_page_tokens():
 
 def _validate_page_token(token, ip, ua_hash):
     """Validate + consume a single-use homepage token. Returns True
-    only for a genuine, unexpired, IP/UA-bound token used once."""
+    only for a genuine, unexpired, IP/UA-bound token used once.
+
+    F1: the record is claimed atomically (os.rename). Only the
+    caller whose rename succeeds owns the token; parallel
+    duplicates get FileNotFoundError and fail. The HMAC is
+    verified BEFORE the token is consumed — on any failure the
+    claimed file is restored, so a forged presentation does not
+    burn the legitimate token.
+    """
     if not token or not _PAGE_TOKEN_RE.match(token):
         return False
     nonce, exp_str, sig = token.split(".")
-    exp = int(exp_str)
+    try:
+        exp = int(exp_str)
+    except ValueError:
+        return False
     if exp < time.time():
         return False
     path = _page_token_path(nonce)
-    if not os.path.isfile(path):
-        return False
+    claimed = "%s.claimed-%d-%s" % (path, os.getpid(), secrets.token_hex(4))
     try:
-        with open(path) as fh:
+        os.rename(path, claimed)
+    except OSError:
+        return False  # already claimed / does not exist
+    try:
+        with open(claimed) as fh:
             record = json.load(fh)
     except (ValueError, OSError):
+        try:
+            os.remove(claimed)
+        except OSError:
+            pass
         return False
-    # Single-use: delete first, whatever the outcome — a token that
-    # has been presented cannot be presented again.
+    valid = (
+        record.get("exp", 0) == exp
+        and record.get("ip") == ip
+        and record.get("ua_hash") == ua_hash
+        and hmac.compare_digest(
+            hmac.new(
+                SECRET_KEY.encode("utf-8"),
+                ("v1|%s|%d|%s|%s" % (nonce, exp, ip, ua_hash)).encode("utf-8"),
+                hashlib.sha256,
+            ).hexdigest(),
+            sig,
+        )
+    )
+    if valid:
+        # Consumed: the claimed file is deleted, the token is gone.
+        try:
+            os.remove(claimed)
+        except OSError:
+            pass
+        return True
+    # Not valid: restore the record so a forged presentation does
+    # not burn the legitimate token.
     try:
-        os.remove(path)
+        if os.path.exists(path):
+            os.remove(claimed)
+        else:
+            os.rename(claimed, path)
     except OSError:
         pass
-    if record.get("exp", 0) != exp:
-        return False
-    if record.get("ip") != ip or record.get("ua_hash") != ua_hash:
-        return False
-    payload = "%s|%d|%s|%s" % (nonce, exp, ip, ua_hash)
-    expected = hmac.new(
-        SECRET_KEY.encode("utf-8"), payload.encode("utf-8"), hashlib.sha256
-    ).hexdigest()
-    return hmac.compare_digest(expected, sig)
+    return False
 
 
 # --- URL validation ---------------------------------------------------------
@@ -381,7 +552,23 @@ _KIND_EXT = {
 }
 
 
-def _mint_token(kind, tiktok_url, format_url=None, format_id=None, filename=None):
+def _delete_token_files(token):
+    """Delete a download token's record and any cached media for it."""
+    for suffix in (".json", ".mp4", ".mp3", ".jpg"):
+        try:
+            os.remove(os.path.join(TOKEN_DIR, token + suffix))
+        except OSError:
+            pass
+
+
+def _mint_token(kind, tiktok_url, format_url=None, format_id=None,
+                filename=None, ip=None, ua_hash=None):
+    """Mint a /get download token, or None if the dir cap refuses it.
+    F2: the record is bound to the minting IP + UA hash (when given).
+    F6: the record is written to a temp file and atomically renamed
+    into place, so no reader ever sees a partial file."""
+    if _token_dir_file_count() > MAX_TOKEN_FILES:
+        return None
     token = secrets.token_urlsafe(24)
     ext, content_type = _KIND_EXT[kind]
     if not filename:
@@ -394,13 +581,24 @@ def _mint_token(kind, tiktok_url, format_url=None, format_id=None, filename=None
         "filename": filename,
         "content_type": content_type,
         "expires": time.time() + TOKEN_TTL_SECONDS,
+        "ip": ip,
+        "ua_hash": ua_hash,
     }
-    with open(os.path.join(TOKEN_DIR, token + ".json"), "w") as fh:
+    tmp_path = os.path.join(
+        TOKEN_DIR, "%s.tmp-%d-%s" % (token, os.getpid(), secrets.token_hex(4))
+    )
+    final_path = os.path.join(TOKEN_DIR, token + ".json")
+    with open(tmp_path, "w") as fh:
         json.dump(record, fh)
+    os.replace(tmp_path, final_path)
     return token
 
 
-def _read_token(token):
+def _read_token(token, ip=None, ua_hash=None):
+    """Read a /get download token. F2: when the record carries an
+    IP/UA binding, the caller must match it. F6: an expired or
+    corrupt token is deleted (record + cached media) immediately
+    instead of waiting for the next prune pass."""
     if not _TOKEN_RE.match(token or ""):
         return None
     path = os.path.join(TOKEN_DIR, token + ".json")
@@ -410,37 +608,55 @@ def _read_token(token):
         with open(path) as fh:
             record = json.load(fh)
     except (ValueError, OSError):
+        _delete_token_files(token)
         return None
     if record.get("expires", 0) < time.time():
+        _delete_token_files(token)
+        return None
+    # F2: bound tokens only serve the IP/UA that minted them.
+    # Records without a binding (minted before this change) are
+    # allowed through — all tokens minted after this deploy carry
+    # one, and download tokens only live 10 minutes.
+    if record.get("ip") is not None and ip is not None and record.get("ip") != ip:
+        return None
+    if record.get("ua_hash") is not None and ua_hash is not None and record.get("ua_hash") != ua_hash:
         return None
     return record
 
 
 def _prune_tokens():
     """Delete expired token files and their cached media. Cheap: only
-    runs when a token is minted or served, and the dir stays small."""
+    runs when a token is minted or served, and the dir stays small.
+    F6: page-token records (page-*.json) are skipped — they are
+    pruned by _prune_page_tokens() and use "exp", not "expires",
+    so this function must not delete them. Orphaned media files
+    (no matching .json) are also removed."""
     now = time.time()
     try:
         names = os.listdir(TOKEN_DIR)
     except OSError:
         return
+    json_names = {n for n in names if n.endswith(".json")}
     for name in names:
-        if not name.endswith(".json"):
-            continue
         path = os.path.join(TOKEN_DIR, name)
-        try:
-            with open(path) as fh:
-                record = json.load(fh)
-            if record.get("expires", 0) >= now:
-                continue
-        except (ValueError, OSError):
-            pass
-        token = name[:-5]
-        for suffix in ("", ".mp4", ".mp3", ".jpg"):
+        if name.startswith("page-"):
+            continue
+        if name.endswith(".json"):
             try:
-                os.remove(os.path.join(TOKEN_DIR, token + suffix))
-            except OSError:
+                with open(path) as fh:
+                    record = json.load(fh)
+                if record.get("expires", 0) >= now:
+                    continue
+            except (ValueError, OSError):
                 pass
+            _delete_token_files(name[:-5])
+        elif name.endswith((".mp4", ".mp3", ".jpg")):
+            stem = name.rsplit(".", 1)[0]
+            if stem + ".json" not in json_names:
+                try:
+                    os.remove(path)
+                except OSError:
+                    pass
 
 
 def _cached_path(token, kind):
@@ -533,8 +749,10 @@ def _resolve_media(token, record):
     return None
 
 
-def _build_response(info, tiktok_url):
-    """Metadata + tokenised download links for one post."""
+def _build_response(info, tiktok_url, ip=None, ua_hash=None):
+    """Metadata + tokenised download links for one post.
+    F2: every /get token minted here is bound to the caller's IP +
+    UA hash, so a leaked link only works for that same visitor."""
     _prune_tokens()
     entries = info.get("entries")
     if info.get("_type") == "playlist" and entries:
@@ -546,10 +764,12 @@ def _build_response(info, tiktok_url):
             if img:
                 images.append(img)
         first = entries[0] if entries else {}
-        image_tokens = [
-            "/get?token=" + _mint_token("image", tiktok_url, format_url=img)
-            for img in images
-        ]
+        image_tokens = []
+        for img in images:
+            tok = _mint_token("image", tiktok_url, format_url=img,
+                              ip=ip, ua_hash=ua_hash)
+            if tok:
+                image_tokens.append("/get?token=" + tok)
         return {
             "author": info.get("uploader") or first.get("uploader"),
             "title": info.get("title") or info.get("description"),
@@ -581,20 +801,24 @@ def _build_response(info, tiktok_url):
     def token_for(kind, fmt, url):
         if not url:
             return None
-        return "/get?token=" + _mint_token(
+        tok = _mint_token(
             kind, tiktok_url, format_url=url,
             format_id=(fmt or {}).get("format_id"),
+            ip=ip, ua_hash=ua_hash,
         )
+        return "/get?token=" + tok if tok else None
 
     images = []
     if not no_watermark_url and not (wm or {}).get("url"):
         for thumb in info.get("thumbnails") or []:
             if thumb.get("url"):
                 images.append(thumb["url"])
-    image_tokens = [
-        "/get?token=" + _mint_token("image", tiktok_url, format_url=img)
-        for img in images
-    ]
+    image_tokens = []
+    for img in images:
+        tok = _mint_token("image", tiktok_url, format_url=img,
+                          ip=ip, ua_hash=ua_hash)
+        if tok:
+            image_tokens.append("/get?token=" + tok)
 
     return {
         "author": info.get("uploader") or info.get("channel"),
@@ -638,7 +862,18 @@ def page_token():
         return jsonify({"error": "Forbidden — this API is only for this website."}), 403
     _prune_page_tokens()
     ip = _client_ip()
+    # F3: Flask rate limit on minting too (nginx enforces it first,
+    # this is per-worker defence-in-depth).
+    if _rate_limited(ip, "download"):
+        return jsonify({"error": "Too many requests — please wait a minute and try again."}), 429
+    # F4: at most 5 outstanding (live) page tokens per IP — a
+    # farmer cannot stockpile tokens for later use.
+    if _outstanding_page_tokens(ip) >= MAX_PAGE_TOKENS_PER_IP:
+        return jsonify({"error": "Too many requests — please wait a minute and try again."}), 429
     token = _mint_page_token(ip, _ua_hash())
+    if not token:
+        # F6: token-dir cap hit — refuse until pruning catches up.
+        return jsonify({"error": "Server busy — please try again shortly."}), 429
     return jsonify({"token": token, "expires_in": PAGE_TOKEN_TTL_SECONDS})
 
 
@@ -647,6 +882,8 @@ def download():
     if request.method == "OPTIONS":
         return ("", 204)
 
+    # F6: eager cleanup on every download request.
+    _prune_page_tokens()
     ip = _client_ip()
     # 1) Strict Origin/Referer: only this site's own pages may call
     #    the API from a browser. Blocks casual integration into
@@ -690,7 +927,12 @@ def download():
     if not info:
         return jsonify({"error": "Could not fetch this video. Check the link and try again."}), 400
 
-    result = _build_response(info, url)
+    # F6: refuse new download tokens while the token dir is over
+    # its hard cap, rather than writing unboundedly.
+    if _token_dir_file_count() > MAX_TOKEN_FILES:
+        return jsonify({"error": "Server busy — please try again shortly."}), 429
+
+    result = _build_response(info, url, ip=ip, ua_hash=_ua_hash())
     if not any([result["no_watermark"], result["with_watermark"], result["images"]]):
         return jsonify({"error": "No downloadable video or photos found for this link."}), 404
     return jsonify(result)
@@ -707,7 +949,11 @@ def get_file():
         return jsonify({"error": "Forbidden — this download is only for this website."}), 403
     if _rate_limited(ip, "get"):
         return jsonify({"error": "Too many requests — please wait a minute and try again."}), 429
-    record = _read_token(token)
+    # F2: /get tokens are bound to the IP/UA that minted them; a
+    # token presented from another IP/UA is rejected (410, same as
+    # an expired token). Multi-use within the 10-minute window is
+    # kept, so re-click/retry still works for the same visitor.
+    record = _read_token(token, ip=ip, ua_hash=_ua_hash())
     if not record:
         return jsonify({"error": "This download link has expired or is invalid. Fetch the video again."}), 410
     path = _resolve_media(token, record)
