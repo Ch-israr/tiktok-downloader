@@ -110,6 +110,11 @@ the HMAC payload version (`v1`) are invalid afterwards — with a
 | Route | Method | Notes |
 | --- | --- | --- |
 | `/` | GET | The downloader page |
+| `/privacy`, `/terms`, `/dmca`, `/about`, `/contact` | GET | Standalone pages (files under `static/`) |
+| `/how-to-download-tiktok-videos-iphone`, `…-android`, `…-pc` | GET | Device how-to pages |
+| `/favicon.svg`, `/favicon.ico` | GET | Favicon (SVG only; `/favicon.ico` serves the same SVG so browsers don't 404) |
+| `/robots.txt` | GET | Allows all crawlers; disallows `/api/` and `/get`; points at the sitemap |
+| `/sitemap.xml` | GET | Homepage + all 8 standalone pages, lastmod 2026-11-29 |
 | `/health` | GET | `{"status": "ok"}` — Render health check |
 | `/api/page-token` | GET | Mints a single-use homepage token (5 min); Origin/Referer-checked; rate-limited; max 5 outstanding per IP; 429 when capped |
 | `/api/download` | GET `?url=` / POST `{"url":}` | 10/min per IP (nginx authoritative); requires allowed Origin/Referer + `X-Download-Token`; 400 non-TikTok, 403 forbidden, 404 private/deleted, 429 rate/cap |
