@@ -16,9 +16,13 @@ app to install.
 - **Nginx gateway** — nginx on `$PORT` in front of gunicorn
   (`nginx.conf`, `start.sh`), same pattern as TwitterDown's live
   gateway: security headers, per-IP rate limits, real client IP via
-  Render's trusted private ranges (Cloudflare ranges were removed
-  2026-11-29 — this service is not behind Cloudflare), hidden/internal
-  files blocked.
+  Render's trusted private ranges **plus the Cloudflare edge ranges**
+  (restored 2026-11-29 — the P1/P2 removal of the Cloudflare ranges
+  was wrong: live responses prove Render is behind Cloudflare, and
+  without the ranges nginx saw a varying edge IP instead of the true
+  client IP, breaking IP-bound page tokens intermittently; refresh
+  the ranges from https://www.cloudflare.com/ips-v4 and /ips-v6
+  periodically), hidden/internal files blocked.
 - **No dashboard, no telemetry, no database** — by design.
 
 ## How downloads work
@@ -68,7 +72,12 @@ site cannot provide from its visitors' browsers:
 4. **Client IP hardening.** Flask trusts proxy headers only when
    the socket peer is local nginx (`127.0.0.1` / `::1`), prefers
    the `X-Real-IP` header nginx sets, and normalises IPs with
-   `ipaddress` before storing/comparing them. User-Agent binding
+   `ipaddress` before storing/comparing them. Nginx resolves the
+   real client IP with `real_ip` over the Cloudflare edge ranges
+   plus Render's private ranges (see `nginx.conf` — the Cloudflare
+   ranges were restored 2026-11-29 after their P1/P2 removal broke
+   IP-bound tokens; refresh them from cloudflare.com/ips-v4 and
+   /ips-v6 periodically). User-Agent binding
    is a soft fingerprint only, not authentication — a User-Agent
    is trivially spoofed.
 5. **Storage limits.** Token files are written atomically
