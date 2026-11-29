@@ -30,8 +30,30 @@ Config (env vars only, no secrets in code):
     PORT       — public port for nginx (Render sets this)
     TOKEN_DIR  — where token files + cached media live
                  (default: system temp dir / tiktok-tokens)
+    SECRET_KEY — HMAC key for signed homepage tokens. REQUIRED in
+                 production (set it on Render): without it each
+                 gunicorn worker generates its own random key and
+                 tokens minted by one worker fail on the other.
+                 Local dev only: a random key is generated per
+                 process if SECRET_KEY is unset.
+
+Abuse protection (see README for the honest limit):
+  * Strict Origin/Referer check on /api/download, /get and
+    /api/page-token — only this site's own origins are allowed.
+  * Single-use homepage tokens: the page fetches one token on load
+    and must send it (X-Download-Token) with /api/download. A token
+    is HMAC-signed, expires in 5 minutes, is bound to the visitor's
+    IP + User-Agent hash, and is deleted on first use.
+  This stops casual integration into other websites and browser-based
+  abuse. It does NOT make the API 100% un-stealable: a determined
+  attacker calling server-side with curl can fetch a homepage token,
+  spoof Origin/Referer, and use it — Origin headers are trivially
+  forgeable outside a browser. Real bot protection would need a
+  CAPTCHA (e.g. Cloudflare Turnstile, not wired up — no keys given).
 """
 
+import hashlib
+import hmac
 import json
 import logging
 import os
@@ -57,11 +79,25 @@ TOKEN_DIR = os.environ.get(
 )
 os.makedirs(TOKEN_DIR, exist_ok=True)
 
+# --- Homepage (page) tokens ----------------------------------------------
+# HMAC key: env var in production, random per-process fallback for
+# local dev only. NEVER hardcode a real secret here.
+SECRET_KEY = os.environ.get("SECRET_KEY")
+if not SECRET_KEY:
+    SECRET_KEY = secrets.token_hex(32)
+    logger.warning(
+        "SECRET_KEY not set — using an ephemeral random key "
+        "(local dev only). Set SECRET_KEY in production, or tokens "
+        "minted by one gunicorn worker will fail on the other."
+    )
+PAGE_TOKEN_TTL_SECONDS = 300  # 5 minutes, single-use
+
 # --- CORS -----------------------------------------------------------------
 # Same-origin in the deployed site (Flask serves the page and the API),
 # so CORS only matters for the old Cloudflare Pages frontend during the
 # transition, plus local development. Nothing else is allowed.
 ALLOWED_ORIGINS = {
+    "https://tiktok-downloader-hcqb.onrender.com",
     "https://95f802f5.tiktokdown-4im.pages.dev",
 }
 
@@ -86,8 +122,53 @@ def _cors_headers(response):
         response.headers["Access-Control-Allow-Origin"] = origin
         response.headers["Vary"] = "Origin"
         response.headers["Access-Control-Allow-Methods"] = "GET, POST, OPTIONS"
-        response.headers["Access-Control-Allow-Headers"] = "Content-Type"
+        response.headers["Access-Control-Allow-Headers"] = "Content-Type, X-Download-Token"
     return response
+
+
+def _header_origin(header_value):
+    """Origin (scheme://host[:port]) of an Origin/Referer header value."""
+    if not header_value:
+        return None
+    try:
+        parsed = urlparse(header_value)
+    except Exception:
+        return None
+    if not parsed.scheme or not parsed.hostname:
+        return None
+    origin = "%s://%s" % (parsed.scheme.lower(), parsed.hostname.lower())
+    if parsed.port:
+        origin += ":%d" % parsed.port
+    return origin
+
+
+def _origin_check_ok():
+    """Strict Origin/Referer check for browser requests.
+
+    At least one of Origin / Referer must be present, and every one
+    present must be an allowed origin. Missing headers -> 403: a real
+    browser always sends Origin on a fetch POST and Referer on a
+    navigation / download link, so a request with neither is not
+    coming from our page in a browser.
+    Honest limit: this only binds browser requests. curl / server-side
+    callers can forge any Origin header, so this is not proof of
+    origin — it is one layer, alongside the single-use token.
+    """
+    origin = request.headers.get("Origin")
+    referer = request.headers.get("Referer")
+    if not origin and not referer:
+        return False
+    for value in (origin, referer):
+        if not value:
+            continue
+        origin_value = _header_origin(value)
+        if origin_value in ALLOWED_ORIGINS:
+            continue
+        # Local dev: http://localhost:<port> (any port)
+        if origin_value and origin_value.startswith("http://localhost"):
+            continue
+        return False
+    return True
 
 
 # --- Rate limiting ---------------------------------------------------------
@@ -117,6 +198,97 @@ def _client_ip():
     if forwarded:
         return forwarded.split(",")[-1].strip()
     return request.remote_addr or "unknown"
+
+
+# --- Single-use homepage tokens -------------------------------------------
+# Token format: <nonce>.<exp>.<hmac-hex>
+#   hmac = HMAC-SHA256(SECRET_KEY, "nonce|exp|ip|ua_hash")
+# The nonce's record lives as a file in TOKEN_DIR (same shared-dir
+# pattern as /get tokens, so both gunicorn workers see it):
+#   page-<nonce>.json  {"exp", "ip", "ua_hash"}
+# Validation deletes the file first, so a token can only be used once.
+# Expiry is 5 minutes; expired records are pruned on mint.
+
+_PAGE_TOKEN_RE = re.compile(r"^[A-Za-z0-9_-]{16,64}\.\d+\.[0-9a-f]{64}$")
+
+
+def _ua_hash():
+    ua = request.headers.get("User-Agent") or ""
+    return hashlib.sha256(ua.encode("utf-8")).hexdigest()[:16]
+
+
+def _page_token_path(nonce):
+    return os.path.join(TOKEN_DIR, "page-%s.json" % nonce)
+
+
+def _mint_page_token(ip, ua_hash):
+    nonce = secrets.token_urlsafe(24)
+    exp = int(time.time()) + PAGE_TOKEN_TTL_SECONDS
+    payload = "%s|%d|%s|%s" % (nonce, exp, ip, ua_hash)
+    sig = hmac.new(
+        SECRET_KEY.encode("utf-8"), payload.encode("utf-8"), hashlib.sha256
+    ).hexdigest()
+    record = {"exp": exp, "ip": ip, "ua_hash": ua_hash}
+    with open(_page_token_path(nonce), "w") as fh:
+        json.dump(record, fh)
+    return "%s.%d.%s" % (nonce, exp, sig)
+
+
+def _prune_page_tokens():
+    now = time.time()
+    try:
+        names = os.listdir(TOKEN_DIR)
+    except OSError:
+        return
+    for name in names:
+        if not name.startswith("page-") or not name.endswith(".json"):
+            continue
+        path = os.path.join(TOKEN_DIR, name)
+        try:
+            with open(path) as fh:
+                record = json.load(fh)
+            if record.get("exp", 0) >= now:
+                continue
+        except (ValueError, OSError):
+            pass
+        try:
+            os.remove(path)
+        except OSError:
+            pass
+
+
+def _validate_page_token(token, ip, ua_hash):
+    """Validate + consume a single-use homepage token. Returns True
+    only for a genuine, unexpired, IP/UA-bound token used once."""
+    if not token or not _PAGE_TOKEN_RE.match(token):
+        return False
+    nonce, exp_str, sig = token.split(".")
+    exp = int(exp_str)
+    if exp < time.time():
+        return False
+    path = _page_token_path(nonce)
+    if not os.path.isfile(path):
+        return False
+    try:
+        with open(path) as fh:
+            record = json.load(fh)
+    except (ValueError, OSError):
+        return False
+    # Single-use: delete first, whatever the outcome — a token that
+    # has been presented cannot be presented again.
+    try:
+        os.remove(path)
+    except OSError:
+        pass
+    if record.get("exp", 0) != exp:
+        return False
+    if record.get("ip") != ip or record.get("ua_hash") != ua_hash:
+        return False
+    payload = "%s|%d|%s|%s" % (nonce, exp, ip, ua_hash)
+    expected = hmac.new(
+        SECRET_KEY.encode("utf-8"), payload.encode("utf-8"), hashlib.sha256
+    ).hexdigest()
+    return hmac.compare_digest(expected, sig)
 
 
 # --- URL validation ---------------------------------------------------------
@@ -456,12 +628,39 @@ def health():
     return jsonify({"status": "ok"})
 
 
+@app.route("/api/page-token")
+def page_token():
+    # Minting is itself Origin/Referer-checked: a browser on another
+    # site cannot read the response (CORS), and a same-origin page
+    # always sends Origin/Referer. Server-side callers can still
+    # fetch a token with curl — see the honest limit in the docstring.
+    if not _origin_check_ok():
+        return jsonify({"error": "Forbidden — this API is only for this website."}), 403
+    _prune_page_tokens()
+    ip = _client_ip()
+    token = _mint_page_token(ip, _ua_hash())
+    return jsonify({"token": token, "expires_in": PAGE_TOKEN_TTL_SECONDS})
+
+
 @app.route("/api/download", methods=["GET", "POST", "OPTIONS"])
 def download():
     if request.method == "OPTIONS":
         return ("", 204)
 
     ip = _client_ip()
+    # 1) Strict Origin/Referer: only this site's own pages may call
+    #    the API from a browser. Blocks casual integration into
+    #    another website (their visitors' browsers send that site's
+    #    Origin, and the call is refused before any video data).
+    if not _origin_check_ok():
+        return jsonify({"error": "Forbidden — this API is only for this website."}), 403
+    # 2) Single-use homepage token (header X-Download-Token), bound
+    #    to this visitor's IP + User-Agent, 5-min expiry. Consumed
+    #    on first use — reuse, expiry or IP/UA mismatch -> 403.
+    if not _validate_page_token(
+        request.headers.get("X-Download-Token"), ip, _ua_hash()
+    ):
+        return jsonify({"error": "Forbidden — fetch the video from this website's homepage first."}), 403
     if _rate_limited(ip, "download"):
         return jsonify({"error": "Too many requests — please wait a minute and try again."}), 429
 
@@ -501,6 +700,11 @@ def download():
 def get_file():
     token = (request.args.get("token") or "").strip()
     ip = _client_ip()
+    # Same strict Origin/Referer check as /api/download: download
+    # links are only meant to be followed from this site's own page
+    # (a browser click / image load sends this site as Referer).
+    if not _origin_check_ok():
+        return jsonify({"error": "Forbidden — this download is only for this website."}), 403
     if _rate_limited(ip, "get"):
         return jsonify({"error": "Too many requests — please wait a minute and try again."}), 429
     record = _read_token(token)
