@@ -1,0 +1,6 @@
+User-agent: *
+Allow: /
+Disallow: /api/
+Disallow: /get
+
+Sitemap: https://tiktok-downloader-hcqb.onrender.com/sitemap.xml
