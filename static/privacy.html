@@ -1,0 +1,570 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<meta name="color-scheme" content="light dark" />
+<meta name="description" content="Privacy Policy for TikTok Video Downloader: no accounts, no cookies, no analytics. How pasted links and download tokens are handled." />
+<link rel="canonical" href="https://tiktok-downloader-hcqb.onrender.com/privacy" />
+<link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+<link rel="apple-touch-icon" href="/favicon.svg" />
+<title>Privacy Policy — TikTok Video Downloader</title>
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&family=Inter:wght@400;500;600&display=swap" rel="stylesheet" />
+<style>
+  :root{
+    --bg:#fbfbfc;
+    --bg-soft:#f3f3f5;
+    --surface:#ffffff;
+    --ink:#0f0f13;
+    --ink-2:#2e2e38;
+    --muted:#6b6b78;
+    --line:#e8e8ec;
+    --line-strong:#dcdce2;
+    --pink:#fe2c55;
+    --pink-strong:#e91e45;
+    --pink-soft:#fff0f3;
+    --cyan:#00c2c7;
+    --cyan-bright:#25f4ee;
+    --cyan-dark:#07838a;
+    --panel:#0c0c10;
+    --panel-2:#16161d;
+    --panel-3:#1e1e28;
+    --panel-ink:#ffffff;
+    --panel-muted:#a8a8b5;
+    --panel-line:rgba(255,255,255,.10);
+    --radius-sm:10px;
+    --radius:16px;
+    --radius-lg:24px;
+    --radius-xl:28px;
+    --shadow-sm:0 1px 3px rgba(0,0,0,.06),0 4px 14px rgba(0,0,0,.04);
+    --shadow-md:0 8px 30px rgba(0,0,0,.08);
+    --shadow-tool:0 24px 64px rgba(0,0,0,.28),0 4px 16px rgba(0,0,0,.18), inset 0 1px 0 rgba(255,255,255,.08);
+  }
+  @media (prefers-color-scheme: dark){
+    :root{
+      --bg:#09090c;
+      --bg-soft:#121218;
+      --surface:#15151c;
+      --ink:#f7f7f9;
+      --ink-2:#d9d9e0;
+      --muted:#9a9aa7;
+      --line:#23232c;
+      --line-strong:#2e2e3a;
+      --pink-soft:#2a1218;
+      --cyan-dark:#2dd4d8;
+      --shadow-sm:0 1px 3px rgba(0,0,0,.3);
+      --shadow-md:0 8px 30px rgba(0,0,0,.35);
+    }
+  }
+  *,*::before,*::after{box-sizing:border-box}
+  html{scroll-behavior:smooth;-webkit-text-size-adjust:100%}
+  body{
+    margin:0;
+    background:var(--bg);
+    color:var(--ink);
+    font-family:"Manrope",system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;
+    font-size:16px;
+    line-height:1.6;
+    -webkit-font-smoothing:antialiased;
+    text-rendering:optimizeLegibility;
+    overflow-x:hidden;
+  }
+  img,svg,video{max-width:100%}
+  a{color:var(--cyan-dark)}
+  button,input{font:inherit}
+  button,[role="button"],select,summary,input:not([type="checkbox"],[type="radio"]){min-height:44px}
+  :focus-visible{outline:2px solid var(--cyan);outline-offset:2px;border-radius:6px}
+
+  /* Layout shell — fluid from 320px to ultrawide */
+  .wrap{
+    width:100%;
+    max-width:1180px;
+    margin:0 auto;
+    padding-left:clamp(16px,4vw,40px);
+    padding-right:clamp(16px,4vw,40px);
+    padding-bottom:env(safe-area-inset-bottom);
+  }
+  @media (min-width:1400px){.wrap{max-width:1220px}}
+
+  /* Top bar — sticky, blur, adapts */
+  .topbar{
+    position:sticky;top:0;z-index:20;
+    margin-left:calc(-1 * clamp(16px,4vw,40px));
+    margin-right:calc(-1 * clamp(16px,4vw,40px));
+    padding-left:clamp(16px,4vw,40px);
+    padding-right:clamp(16px,4vw,40px);
+    background:color-mix(in srgb, var(--bg) 86%, transparent);
+    backdrop-filter:blur(14px) saturate(1.4);
+    -webkit-backdrop-filter:blur(14px) saturate(1.4);
+    border-bottom:1px solid var(--line);
+  }
+  .nav{
+    max-width:1180px;margin:0 auto;
+    display:flex;align-items:center;justify-content:space-between;gap:16px;
+    min-height:64px;padding:8px 0;
+  }
+  .brand{display:flex;align-items:center;gap:10px;text-decoration:none;color:var(--ink);flex:none}
+  .brand-mark{
+    width:36px;height:36px;border-radius:10px;background:#0c0c10;color:#fff;
+    display:grid;place-items:center;flex:none;box-shadow:var(--shadow-sm);
+    border:1px solid rgba(255,255,255,.12);
+  }
+  @media (prefers-color-scheme: dark){.brand-mark{background:#fff;color:#0c0c10}}
+  .brand-text{line-height:1.05}
+  .brand-text strong{display:block;font-size:15px;font-weight:800;letter-spacing:-.02em}
+  .brand-text span{display:block;font-size:11.5px;font-weight:600;color:var(--muted);letter-spacing:.02em}
+  .nav-links{display:flex;gap:2px;flex-wrap:wrap;justify-content:flex-end}
+  .nav-links a{
+    color:var(--ink-2);text-decoration:none;font-weight:700;font-size:14px;
+    padding:9px 13px;border-radius:999px;min-height:40px;display:inline-flex;align-items:center;white-space:nowrap;
+  }
+  .nav-links a:hover{background:var(--bg-soft);color:var(--ink)}
+  .nav-cta{
+    margin-left:6px;background:var(--ink);color:var(--bg) !important;
+  }
+  .nav-cta:hover{background:var(--ink-2) !important;color:var(--bg) !important}
+  @media (max-width:640px){
+    .brand-text span{display:none}
+    .brand-text strong{font-size:14.5px}
+    .nav-links a{padding:8px 10px;font-size:13.5px}
+    .nav-cta{display:none !important}
+  }
+  @media (max-width:380px){
+    .nav-links a[href="#formats"]{display:none}
+  }
+
+  /* ===== TOOL — hero panel ===== */
+  .tool{
+    background:
+      radial-gradient(600px 320px at 8% -10%, rgba(37,244,238,.22), transparent 60%),
+      radial-gradient(700px 380px at 95% 110%, rgba(254,44,85,.26), transparent 62%),
+      linear-gradient(165deg,#17171f 0%, #0c0c10 48%, #101017 100%);
+    color:var(--panel-ink);
+    border-radius:var(--radius-xl);
+    border:1px solid rgba(255,255,255,.09);
+    box-shadow:var(--shadow-tool);
+    padding:clamp(28px,5vw,56px) clamp(18px,4.5vw,52px) clamp(24px,4vw,40px);
+    margin-top:clamp(14px,3vw,28px);
+    position:relative;
+    overflow:hidden;
+    isolation:isolate;
+  }
+  .tool::after{
+    content:"";position:absolute;inset:0;z-index:0;pointer-events:none;opacity:.55;
+    background-image:radial-gradient(rgba(255,255,255,.14) 1px, transparent 1px);
+    background-size:22px 22px;
+    mask-image:linear-gradient(to bottom, black 0%, transparent 62%);
+    -webkit-mask-image:linear-gradient(to bottom, black 0%, transparent 62%);
+  }
+  .tool-inner{position:relative;z-index:1;max-width:820px;margin:0 auto;text-align:center}
+  .tool-badge{
+    display:inline-flex;align-items:center;gap:8px;
+    background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.12);
+    color:#e9e9ef;font-size:12.5px;font-weight:700;letter-spacing:.02em;
+    padding:7px 12px 7px 8px;border-radius:999px;margin-bottom:18px;backdrop-filter:blur(6px);
+  }
+  .tool-badge i{width:22px;height:22px;border-radius:50%;background:var(--cyan-bright);color:#062a2b;display:grid;place-items:center;font-style:normal;font-size:12px;font-weight:800;flex:none}
+  .tool h1{
+    font-size:clamp(32px,6.2vw,56px);
+    line-height:.98;
+    font-weight:800;
+    letter-spacing:-.035em;
+    margin:0 0 16px;
+    text-wrap:balance;
+  }
+  .tool h1 .nw{
+    color:var(--cyan-bright);
+    background:linear-gradient(90deg,var(--cyan-bright),#7ef0e9);
+    -webkit-background-clip:text;background-clip:text;-webkit-text-fill-color:transparent;
+  }
+  .tool h1 .pink{color:var(--pink)}
+  .tool .sub{
+    color:var(--panel-muted);
+    font-size:clamp(15.5px,2vw,18px);
+    line-height:1.6;
+    margin:0 auto 28px;
+    max-width:620px;
+    text-wrap:pretty;
+  }
+
+  /* Form — single pill on desktop, stacked card on mobile */
+  .fetch-form{
+    display:flex;gap:10px;text-align:left;
+    background:rgba(255,255,255,.06);
+    border:1px solid rgba(255,255,255,.10);
+    padding:8px;border-radius:18px;
+    backdrop-filter:blur(8px);
+  }
+  .url-field{
+    flex:1;display:flex;align-items:center;background:#fff;border-radius:12px;
+    padding:0 6px 0 16px;min-width:0;
+    box-shadow:0 2px 10px rgba(0,0,0,.18);
+    transition:box-shadow .18s ease, outline .18s ease;
+  }
+  .url-field:focus-within{box-shadow:0 0 0 3px rgba(37,244,238,.55),0 2px 10px rgba(0,0,0,.18)}
+  .url-field svg{flex:none;margin-right:10px;opacity:.75}
+  .url-field input{
+    flex:1;border:0;outline:0;font-size:16px;color:#101014;background:transparent;min-width:0;height:56px;font-weight:500;
+  }
+  .url-field input::placeholder{color:#8a8a96;font-weight:500}
+  .paste-btn{
+    flex:none;border:0;background:#f1f1f4;color:#101014;font-weight:700;font-size:13.5px;
+    border-radius:9px;padding:0 14px;cursor:pointer;min-height:42px;margin:7px 0;
+  }
+  .paste-btn:hover{background:#e6e6eb}
+  .paste-btn:active{transform:scale(.97)}
+  .fetch-btn{
+    flex:none;border:0;cursor:pointer;font-weight:800;font-size:16px;color:#fff;
+    background:linear-gradient(135deg,#fe2c55,#e91e45 55%,#d1163a);
+    border-radius:12px;padding:0 28px;min-height:56px;align-self:stretch;
+    display:inline-flex;align-items:center;justify-content:center;gap:9px;
+    box-shadow:0 10px 24px rgba(254,44,85,.35), inset 0 1px 0 rgba(255,255,255,.25);
+    transition:transform .15s ease, filter .15s ease, box-shadow .15s ease;
+    white-space:nowrap;
+  }
+  .fetch-btn:hover{filter:brightness(1.05);box-shadow:0 12px 28px rgba(254,44,85,.42)}
+  .fetch-btn:active{transform:scale(.985)}
+  .fetch-btn:disabled{opacity:.65;cursor:wait;transform:none}
+
+  .tool-meta{
+    display:flex;justify-content:center;gap:8px;flex-wrap:wrap;margin-top:18px;
+  }
+  .tool-meta span{
+    display:inline-flex;align-items:center;gap:7px;
+    background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.09);
+    color:#d9d9e2;font-size:13px;font-weight:600;
+    padding:7px 11px;border-radius:999px;line-height:1;
+  }
+  .tool-meta svg{flex:none}
+
+  .form-error{
+    display:none;margin-top:16px;text-align:left;background:#2b1219;border:1px solid #6b2436;color:#fecdd3;
+    border-radius:14px;padding:14px 16px;font-size:14.5px;line-height:1.5;
+  }
+  .form-error.show{display:block}
+  .form-error strong{color:#fff}
+
+  .loading{display:none;text-align:center;padding:30px 0 6px;color:var(--panel-muted)}
+  .loading.show{display:block}
+  .spinner{
+    width:40px;height:40px;margin:0 auto 12px;border-radius:50%;
+    border:4px solid var(--panel-line);border-top-color:var(--cyan-bright);border-right-color:var(--pink);
+    animation:spin .8s linear infinite;
+  }
+  @keyframes spin{to{transform:rotate(360deg)}}
+  @media (prefers-reduced-motion: reduce){
+    .spinner{animation-duration:2.4s}
+    html{scroll-behavior:auto}
+    .fetch-btn:active,.paste-btn:active{transform:none}
+  }
+
+  /* Result */
+  .result{display:none;margin-top:22px;text-align:left;background:var(--panel-2);border:1px solid var(--panel-line);border-radius:18px;padding:clamp(16px,3vw,22px);box-shadow:0 16px 36px rgba(0,0,0,.28)}
+  .result.show{display:block}
+  .result-head{display:flex;gap:18px;align-items:flex-start}
+  .result-thumb{
+    width:132px;flex:none;border-radius:14px;overflow:hidden;background:#000;aspect-ratio:3/4;position:relative;
+    box-shadow:0 8px 20px rgba(0,0,0,.35);
+  }
+  .result-thumb img{width:100%;height:100%;object-fit:cover;display:block}
+  .result-thumb .dur{
+    position:absolute;bottom:7px;right:7px;background:rgba(0,0,0,.82);color:#fff;font-size:12px;font-weight:700;
+    padding:3px 7px;border-radius:999px;backdrop-filter:blur(4px);
+  }
+  .result-info{min-width:0;flex:1;padding-top:2px}
+  .result-author{display:flex;align-items:center;gap:11px;margin-bottom:8px}
+  .result-author img{width:38px;height:38px;border-radius:50%;object-fit:cover;background:#000;border:2px solid rgba(255,255,255,.14)}
+  .result-author .name{font-weight:800;font-size:16px;line-height:1.2;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .result-author .handle{color:var(--panel-muted);font-size:13.5px;line-height:1.2}
+  .result-title{font-size:15px;line-height:1.5;color:var(--panel-ink);margin:0 0 10px;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
+  .result-stats{display:flex;gap:8px;flex-wrap:wrap}
+  .result-stats:empty{display:none}
+  /* stats are injected as text — keep readable */
+  #rStats{color:var(--panel-muted);font-size:13px;font-weight:600}
+
+  .dl-grid{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:18px}
+  .dl-btn{
+    display:flex;align-items:center;gap:12px;text-decoration:none;border-radius:14px;padding:14px 16px;min-height:60px;
+    background:#fff;color:#101014;border:1px solid transparent;
+    transition:transform .14s ease, box-shadow .14s ease, border-color .14s ease, background .14s ease;
+  }
+  .dl-btn:hover{transform:translateY(-1px)}
+  .dl-btn .t{font-weight:800;font-size:15px;line-height:1.25;display:block}
+  .dl-btn .s{font-size:12.5px;color:#62626e;font-weight:600;line-height:1.35;display:block;margin-top:2px}
+  .dl-btn svg{flex:none}
+  .dl-btn.primary{background:var(--pink);color:#fff;box-shadow:0 8px 20px rgba(254,44,85,.28)}
+  .dl-btn.primary .s{color:rgba(255,255,255,.86)}
+  .dl-btn.primary:hover{background:var(--pink-strong)}
+  .dl-btn.ghost{background:rgba(255,255,255,.04);color:var(--panel-ink);border-color:var(--panel-line)}
+  .dl-btn.ghost .s{color:var(--panel-muted)}
+  .dl-btn.ghost:hover{border-color:rgba(255,255,255,.28);background:rgba(255,255,255,.07)}
+  .dl-btn[hidden]{display:none !important}
+  .photo-grid{display:none;grid-template-columns:repeat(auto-fill,minmax(112px,1fr));gap:10px;margin-top:18px}
+  .photo-grid.show{display:grid}
+  .photo-grid figure{margin:0;position:relative;border-radius:12px;overflow:hidden;background:#000}
+  .photo-grid img{width:100%;aspect-ratio:3/4;object-fit:cover;display:block}
+  .photo-grid a{
+    position:absolute;left:6px;right:6px;bottom:6px;text-align:center;background:rgba(0,0,0,.84);color:#fff;
+    font-size:12.5px;font-weight:700;text-decoration:none;border-radius:9px;padding:9px 4px;min-height:38px;
+    display:flex;align-items:center;justify-content:center;backdrop-filter:blur(4px);
+  }
+  .result-note{margin:14px 0 0;color:var(--panel-muted);font-size:13px;line-height:1.55;background:rgba(255,255,255,.04);border:1px solid var(--panel-line);border-radius:10px;padding:10px 12px}
+  .result-note strong{color:var(--panel-ink)}
+  .again-btn{
+    margin-top:12px;background:none;border:0;color:var(--cyan-bright);font-weight:700;font-size:14px;
+    cursor:pointer;padding:10px 6px;min-height:44px;border-radius:8px;
+  }
+  .again-btn:hover{text-decoration:underline;text-underline-offset:3px}
+
+  /* ===== Sections ===== */
+  section.block{padding:clamp(44px,7vw,72px) 0 4px;scroll-margin-top:84px}
+  .section-head{max-width:720px;margin-bottom:clamp(20px,3vw,30px)}
+  .section-head h2{
+    font-size:clamp(26px,4vw,36px);line-height:1.08;font-weight:800;letter-spacing:-.03em;margin:0 0 10px;text-wrap:balance;
+  }
+  .section-head .lede{color:var(--muted);margin:0;font-size:clamp(15px,1.8vw,17px);line-height:1.6;max-width:640px}
+  /* legacy lede support */
+  section.block > h2{font-size:clamp(26px,4vw,36px);line-height:1.08;font-weight:800;letter-spacing:-.03em;margin:0 0 10px}
+  section.block > .lede{color:var(--muted);margin:0 0 26px;max-width:640px;font-size:clamp(15px,1.8vw,17px)}
+
+  .tabs{display:inline-flex;gap:4px;margin-bottom:20px;flex-wrap:wrap;background:var(--bg-soft);border:1px solid var(--line);padding:4px;border-radius:999px;max-width:100%}
+  .tab-btn{
+    border:1px solid transparent;background:transparent;color:var(--ink-2);font-weight:700;font-size:14px;
+    border-radius:999px;padding:0 18px;cursor:pointer;min-height:42px;white-space:nowrap;
+  }
+  .tab-btn[aria-selected="true"]{background:var(--ink);color:var(--bg);border-color:var(--ink);box-shadow:var(--shadow-sm)}
+  .steps{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(3,1fr);gap:14px}
+  .step{
+    background:var(--surface);border:1px solid var(--line);border-radius:18px;padding:22px;
+    box-shadow:var(--shadow-sm);position:relative;overflow:hidden;
+  }
+  .step::before{content:"";position:absolute;top:0;left:0;right:0;height:3px;background:linear-gradient(90deg,var(--cyan-bright),var(--pink));opacity:0;transition:opacity .18s}
+  .step:hover::before{opacity:1}
+  .step .n{
+    width:34px;height:34px;border-radius:50%;background:var(--ink);color:var(--bg);
+    display:flex;align-items:center;justify-content:center;font-weight:800;font-size:14px;margin-bottom:14px;
+  }
+  .step h3{margin:0 0 7px;font-size:16.5px;font-weight:800;letter-spacing:-.01em;line-height:1.25}
+  .step p{margin:0;color:var(--muted);font-size:14.5px;line-height:1.6}
+  .step code{background:var(--bg-soft);border:1px solid var(--line);border-radius:6px;padding:1px 6px;font-size:13px;word-break:break-all;font-family:ui-monospace,SFMono-Regular,Menlo,monospace}
+  .tab-panel[hidden]{display:none}
+
+  /* Formats — table on desktop, cards on mobile */
+  .fmt-wrap{border:1px solid var(--line);border-radius:18px;overflow:hidden;background:var(--surface);box-shadow:var(--shadow-sm)}
+  .fmt-table{width:100%;border-collapse:collapse;font-size:15px}
+  .fmt-table th,.fmt-table td{padding:16px 18px;text-align:left;border-bottom:1px solid var(--line);vertical-align:top;line-height:1.55}
+  .fmt-table tr:last-child td{border-bottom:0}
+  .fmt-table th{font-size:12px;letter-spacing:.06em;text-transform:uppercase;color:var(--muted);font-weight:800;background:var(--bg-soft)}
+  .fmt-table td:first-child{font-weight:800;min-width:210px;color:var(--ink)}
+  .fmt-table td{color:var(--ink-2)}
+  .fmt-table tbody tr{transition:background .14s}
+  .fmt-table tbody tr:hover{background:color-mix(in srgb, var(--bg-soft) 55%, transparent)}
+  .tag{display:inline-flex;align-items:center;font-size:11.5px;font-weight:800;padding:4px 9px;border-radius:999px;background:var(--bg-soft);border:1px solid var(--line);color:var(--ink-2);margin-left:6px;vertical-align:1px;white-space:nowrap}
+  .tag.hot{background:var(--pink);border-color:var(--pink);color:#fff}
+
+  .uses{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+  .use{
+    border:1px solid var(--line);border-radius:18px;padding:22px;background:var(--surface);box-shadow:var(--shadow-sm);
+    display:flex;gap:16px;align-items:flex-start;
+  }
+  .use-icon{
+    width:42px;height:42px;border-radius:12px;flex:none;display:grid;place-items:center;
+    background:var(--pink-soft);border:1px solid var(--line);font-size:19px;line-height:1;
+  }
+  .use h3{margin:2px 0 6px;font-size:16.5px;font-weight:800;letter-spacing:-.01em}
+  .use p{margin:0;color:var(--muted);font-size:14.5px;line-height:1.6}
+
+  /* FAQ — card accordions */
+  .faq-list{display:grid;gap:10px}
+  .faq details{
+    border:1px solid var(--line);border-radius:16px;background:var(--surface);box-shadow:var(--shadow-sm);overflow:hidden;
+  }
+  .faq details[open ]{border-color:var(--line-strong)}
+  .faq summary{
+    cursor:pointer;font-weight:700;font-size:15.5px;line-height:1.4;
+    padding:18px 44px 18px 18px;position:relative;list-style:none;min-height:56px;
+    display:flex;align-items:center;
+  }
+  .faq summary::-webkit-details-marker{display:none}
+  .faq summary::after{
+    content:"+";position:absolute;right:14px;top:50%;transform:translateY(-50%);
+    width:28px;height:28px;border-radius:50%;background:var(--bg-soft);border:1px solid var(--line);
+    display:grid;place-items:center;font-size:18px;font-weight:600;color:var(--muted);line-height:1;
+  }
+  .faq details[open ] summary::after{content:"–";background:var(--ink);color:var(--bg);border-color:var(--ink)}
+  .faq details p{margin:0;padding:0 18px 18px;color:var(--muted);max-width:760px;line-height:1.65;font-size:15px}
+
+  /* Trust strip */
+  .trust{
+    margin-top:clamp(28px,5vw,44px);
+    display:grid;grid-template-columns:repeat(3,1fr);gap:12px;
+  }
+  .trust div{
+    text-align:center;padding:18px 14px;border:1px dashed var(--line-strong);border-radius:16px;background:var(--surface);
+  }
+  .trust strong{display:block;font-size:15px;font-weight:800}
+  .trust span{display:block;font-size:13px;color:var(--muted);margin-top:3px;line-height:1.45}
+
+  footer{margin-top:clamp(44px,7vw,72px);border-top:1px solid var(--line);padding:28px 0 calc(36px + env(safe-area-inset-bottom));color:var(--muted);font-size:13.5px}
+  footer .frow{display:flex;justify-content:space-between;gap:18px;flex-wrap:wrap;align-items:flex-start}
+  footer p{margin:0;max-width:680px;line-height:1.6}
+  footer .foot-links{display:flex;gap:16px;flex-wrap:wrap}
+  footer .foot-links a{color:var(--ink-2);text-decoration:none;font-weight:600;white-space:nowrap}
+  footer .foot-links a:hover{text-decoration:underline}
+
+  /* ===== Responsive system ===== */
+  /* Tablet — 641 to 1024 */
+  @media (max-width:1024px){
+    .steps{grid-template-columns:repeat(2,1fr)}
+    .steps .step:last-child{grid-column:span 2}
+  }
+  @media (max-width:820px){
+    .uses{grid-template-columns:1fr 1fr}
+    .trust{grid-template-columns:1fr 1fr 1fr}
+  }
+  /* Large phones / small tablets */
+  @media (max-width:700px){
+    .uses{grid-template-columns:1fr}
+    .trust{grid-template-columns:1fr}
+    .trust div{text-align:left;display:flex;gap:12px;align-items:baseline}
+    .trust strong{flex:none}
+  }
+  @media (max-width:640px){
+    .tool{border-radius:20px}
+    .fetch-form{flex-direction:column;background:transparent;border:0;padding:0;backdrop-filter:none;gap:10px}
+    .url-field{border-radius:14px;padding-left:14px}
+    .url-field input{height:54px}
+    .fetch-btn{width:100%;min-height:54px;border-radius:14px}
+    .dl-grid{grid-template-columns:1fr}
+    .result-head{gap:14px}
+    /* Formats become stacked cards */
+    .fmt-wrap{border:0;background:transparent;box-shadow:none;overflow:visible}
+    .fmt-table thead{display:none}
+    .fmt-table,.fmt-table tbody,.fmt-table tr,.fmt-table td{display:block;width:100%}
+    .fmt-table tr{border:1px solid var(--line);border-radius:16px;padding:10px 2px;margin-bottom:10px;background:var(--surface);box-shadow:var(--shadow-sm)}
+    .fmt-table td{border-bottom:0;padding:6px 14px}
+    .fmt-table td:first-child{min-width:0}
+    .fmt-table tbody tr:hover{background:var(--surface)}
+  }
+  @media (max-width:560px){
+    .steps{grid-template-columns:1fr}
+    .steps .step:last-child{grid-column:auto}
+    .result-head{flex-direction:column}
+    .result-thumb{width:168px;margin:0 auto}
+    .result-author{justify-content:flex-start}
+    .photo-grid{grid-template-columns:repeat(auto-fill,minmax(96px,1fr))}
+    .tabs{display:flex;width:100%}
+    .tab-btn{flex:1;text-align:center;padding:0 10px}
+    .tool-meta span{font-size:12.5px;padding:6px 10px}
+  }
+  /* Very small phones */
+  @media (max-width:380px){
+    .wrap{padding-left:14px;padding-right:14px}
+    .topbar{margin-left:-14px;margin-right:-14px;padding-left:14px;padding-right:14px}
+    .tool{padding:24px 14px 20px}
+    .tool h1{font-size:30px}
+    .paste-btn{padding:0 10px}
+    .dl-btn{padding:13px 14px}
+  }
+  /* Landscape phones — keep tool compact */
+  @media (max-height:500px) and (orientation:landscape){
+    .tool{padding-top:22px;padding-bottom:20px}
+    .tool h1{font-size:32px}
+    .tool .sub{margin-bottom:16px}
+  }
+  /* Large desktop polish */
+  @media (min-width:1200px){
+    section.block{padding-top:76px}
+    .step,.use{padding:26px}
+  }
+</style>
+
+  /* Standalone pages */
+  .page{max-width:780px;margin:0 auto;padding:clamp(24px,4vw,44px) 0 8px}
+  .page h1{font-size:clamp(28px,4.5vw,40px);line-height:1.08;font-weight:800;letter-spacing:-.03em;margin:0 0 12px;text-wrap:balance}
+  .page .lede{color:var(--muted);font-size:clamp(15px,1.8vw,17px);line-height:1.6;margin:0 0 26px;max-width:640px}
+  .page h2{font-size:21px;font-weight:800;letter-spacing:-.01em;margin:30px 0 8px}
+  .page p{color:var(--ink-2);margin:0 0 14px}
+  .page ul,.page ol{color:var(--ink-2);margin:0 0 16px;padding-left:22px}
+  .page li{margin-bottom:7px;line-height:1.6}
+  .page a{font-weight:600}
+  .page code{background:var(--bg-soft);border:1px solid var(--line);border-radius:6px;padding:1px 6px;font-size:13px;word-break:break-all;font-family:ui-monospace,SFMono-Regular,Menlo,monospace}
+  .page .updated{color:var(--muted);font-size:13.5px;margin-bottom:22px}
+  .cta-box{margin-top:32px;background:#0c0c10;color:#fff;border-radius:18px;padding:22px 24px;text-align:center}
+  .cta-box p{color:#a8a8b5;margin:0 0 14px}
+  .cta-box a{display:inline-block;background:linear-gradient(135deg,#fe2c55,#e91e45);color:#fff !important;text-decoration:none;font-weight:800;padding:12px 26px;border-radius:12px;min-height:48px}
+  .page .steps{margin-bottom:8px}
+
+</head>
+<body>
+<div class="wrap">
+  <div class="topbar">
+    <nav class="nav" aria-label="Sections">
+      <a class="brand" href="/" aria-label="TikTok Downloader home">
+        <span class="brand-mark" aria-hidden="true"><svg width="18" height="18" viewBox="0 0 24 24" fill="none"><path d="M9 18V6l10-2v11.5" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><circle cx="6.5" cy="18" r="2.5" stroke="currentColor" stroke-width="2"/><circle cx="16.5" cy="15.5" r="2.5" stroke="currentColor" stroke-width="2"/></svg></span>
+        <span class="brand-text"><strong>TikTok Downloader</strong><span>No watermark &middot; HD &middot; MP3</span></span>
+      </a>
+      <div class="nav-links">
+        <a href="/#how">How it works</a>
+        <a href="/#formats">Formats</a>
+        <a href="/#faq">FAQ</a>
+        <a href="/" class="nav-cta">Download</a>
+      </div>
+    </nav>
+  </div>
+
+  <main class="page">
+    <h1>Privacy Policy</h1>
+    <p class="lede">This service is built to need as little of your information as possible. There are no accounts, no signups, no cookies set by this site, and no analytics or tracking scripts.</p>
+    <p class="updated">Last updated: 29 November 2026</p>
+    <h2>What we collect</h2>
+    <ul>
+      <li><strong>The link you paste.</strong> When you submit a TikTok link, it is sent to our server only so the video can be fetched. It is not stored in a database and is not shared with anyone.</li>
+      <li><strong>Server logs.</strong> Our server and security gateway log your IP address and User-Agent for rate limiting and abuse prevention (for example, blocking automated bulk downloading). These logs are not sold or shared.</li>
+      <li><strong>Short-lived download tokens.</strong> When a video is fetched, the server creates a temporary token file so you can download it. Tokens expire after 10 minutes and are then deleted, along with any temporarily cached copy of the file.</li>
+    </ul>
+    <h2>What we do not collect</h2>
+    <ul>
+      <li>No accounts, usernames, passwords, or email addresses.</li>
+      <li>No cookies set by this site, and no analytics, advertising, or tracking scripts. We do not use Google Analytics or any similar service.</li>
+      <li>We do not sell, rent, or share any information with advertisers or data brokers.</li>
+    </ul>
+    <h2>Third parties</h2>
+    <p>Videos are fetched from TikTok&rsquo;s servers — that is how the download works. The page loads its font from Google Fonts; when your browser fetches the font, Google may receive your IP address, under Google&rsquo;s own privacy policy. No other third-party service is used.</p>
+    <h2>How long things are kept</h2>
+    <p>Download tokens and any temporarily cached video files live for at most 10 minutes and are deleted when they expire. Server logs are kept only as long as needed for security and rate limiting.</p>
+    <h2>Children</h2>
+    <p>This service does not knowingly collect information from children, and it collects no personal information from anyone.</p>
+    <h2>Changes</h2>
+    <p>If this policy changes, the updated version will be posted on this page.</p>
+
+    <div class="cta-box">
+      <p>Ready to save a video?</p>
+      <a href="/">Download a TikTok video</a>
+    </div>
+  </main>
+  <footer>
+    <div class="frow">
+      <p>For personal use only. All videos and music belong to their respective creators and TikTok. Only download content you own or have permission to save, and credit creators when you share.</p>
+      <div class="foot-links">
+        <a href="/#how">How it works</a>
+        <a href="/#formats">Formats</a>
+        <a href="/#faq">FAQ</a>
+        <a href="/how-to-download-tiktok-videos-iphone">iPhone</a>
+        <a href="/how-to-download-tiktok-videos-android">Android</a>
+        <a href="/how-to-download-tiktok-videos-pc">PC</a>
+        <a href="/privacy">Privacy</a>
+        <a href="/terms">Terms</a>
+        <a href="/dmca">Copyright</a>
+        <a href="/about">About</a>
+        <a href="/contact">Contact</a>
+      </div>
+    </div>
+    <p style="margin-top:14px">Not affiliated with TikTok or ByteDance.</p>
+  </footer>
+
+</div>
+</body>
+</html>
