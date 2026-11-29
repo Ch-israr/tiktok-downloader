@@ -16,7 +16,9 @@ app to install.
 - **Nginx gateway** — nginx on `$PORT` in front of gunicorn
   (`nginx.conf`, `start.sh`), same pattern as TwitterDown's live
   gateway: security headers, per-IP rate limits, real client IP via
-  Cloudflare ranges, hidden/internal files blocked.
+  Render's trusted private ranges (Cloudflare ranges were removed
+  2026-11-29 — this service is not behind Cloudflare), hidden/internal
+  files blocked.
 - **No dashboard, no telemetry, no database** — by design.
 
 ## How downloads work
@@ -28,6 +30,10 @@ serves the file: it first tries a direct server-side fetch of the CDN
 URL; if TikTok's CDN refuses that, it falls back to downloading that
 one format with yt-dlp and serving the local file. Token files live in
 a shared temp dir so both gunicorn workers can mint and read them.
+`/get` tokens are bound to the IP + User-Agent that minted them and
+are multi-use within their 10-minute window (re-click/retry works);
+sharing a link shares the download for 10 minutes to that same
+visitor only.
 
 ## Abuse protection — why another site can't just use our API
 
@@ -43,13 +49,33 @@ site cannot provide from its visitors' browsers:
    that site's Origin/Referer and gets 403 — on `/api/download`,
    `/get` and `/api/page-token`. CORS is equally strict (no wildcard).
 2. **Single-use homepage token.** On page load the frontend fetches
-   `GET /api/page-token` and gets an HMAC-signed token (5-minute
-   expiry, bound to the visitor's IP + User-Agent hash, stored as a
-   file in the shared token dir). Every `/api/download` call must
-   send it as header `X-Download-Token`; the backend validates the
-   signature, expiry and IP/UA binding, then deletes it — reuse,
-   expiry or mismatch → 403. The frontend fetches a fresh token for
+   `GET /api/page-token` and gets an HMAC-signed token (payload
+   version `v1`, 5-minute expiry, bound to the visitor's IP +
+   User-Agent hash, stored as a file in the shared token dir).
+   Every `/api/download` call must send it as header
+   `X-Download-Token`; the backend claims the token atomically
+   (`os.rename` — parallel duplicates cannot both pass), verifies
+   the HMAC *before* consuming it, then deletes it — reuse, expiry
+   or mismatch → 403. The frontend fetches a fresh token for
    each submit (cached tokens are treated as stale after 4 minutes).
+3. **Rate limiting, both layers.** Nginx `limit_req` is
+   authoritative (shared across workers): 10/min download,
+   30/min get. Flask's in-memory limiter is per-worker
+   defence-in-depth, so its effective ceiling is 2× nominal with
+   2 workers; its bucket dict is pruned on every call. Minting a
+   page token is rate-limited in both layers, and at most 5
+   outstanding page tokens per IP are allowed (429 above that).
+4. **Client IP hardening.** Flask trusts proxy headers only when
+   the socket peer is local nginx (`127.0.0.1` / `::1`), prefers
+   the `X-Real-IP` header nginx sets, and normalises IPs with
+   `ipaddress` before storing/comparing them. User-Agent binding
+   is a soft fingerprint only, not authentication — a User-Agent
+   is trivially spoofed.
+5. **Storage limits.** Token files are written atomically
+   (temp file + `os.replace`) and pruned eagerly — page tokens on
+   every download request, expired `/get` tokens (record + cached
+   media) the moment they are presented. The token dir has a hard
+   cap of 2000 files; minting refuses with 429 above it.
 
 **Honest limit — read this before relying on it.** This stops casual
 integration and browser-based abuse, but it does not make the API
@@ -61,10 +87,14 @@ The next hardening step, if abuse continues, is a CAPTCHA
 (e.g. Cloudflare Turnstile) on the homepage before Get video — not
 wired up yet, no keys were provided.
 
-`SECRET_KEY` (env var) signs the homepage tokens. **Set it on Render**
-— without it each gunicorn worker generates its own random key and
-tokens minted by one worker fail on the other. Local dev only: a
-random key is generated per process if `SECRET_KEY` is unset.
+`SECRET_KEY` (env var, at least 32 characters) signs the homepage
+tokens. **Set it on Render** — the app fails fast at startup
+without it (or with a key shorter than 32 chars), so a bad deploy
+is loud instead of serving intermittent 403s. For local dev only,
+set `ALLOW_DEV_SECRET=1` to use a random per-process key; never
+set that in production. Tokens minted before a deploy that changes
+the HMAC payload version (`v1`) are invalid afterwards — with a
+5-minute TTL that hard cutover is acceptable.
 
 ## Endpoints
 
@@ -72,16 +102,18 @@ random key is generated per process if `SECRET_KEY` is unset.
 | --- | --- | --- |
 | `/` | GET | The downloader page |
 | `/health` | GET | `{"status": "ok"}` — Render health check |
-| `/api/page-token` | GET | Mints a single-use homepage token (5 min); Origin/Referer-checked |
-| `/api/download` | GET `?url=` / POST `{"url":}` | 10/min per IP; requires allowed Origin/Referer + `X-Download-Token`; 400 non-TikTok, 403 forbidden, 404 private/deleted |
-| `/get?token=` | GET | 30/min per IP; requires allowed Origin/Referer; 410 expired/invalid token; streams as attachment |
+| `/api/page-token` | GET | Mints a single-use homepage token (5 min); Origin/Referer-checked; rate-limited; max 5 outstanding per IP; 429 when capped |
+| `/api/download` | GET `?url=` / POST `{"url":}` | 10/min per IP (nginx authoritative); requires allowed Origin/Referer + `X-Download-Token`; 400 non-TikTok, 403 forbidden, 404 private/deleted, 429 rate/cap |
+| `/get?token=` | GET | 30/min per IP; requires allowed Origin/Referer + matching IP/UA binding; 410 expired/invalid token; streams as attachment |
 
 ## Run locally
 
 ```bash
 python3 -m venv .venv && source .venv/bin/activate
 pip install -r requirements.txt
-python app.py          # Flask on http://127.0.0.1:5000
+# SECRET_KEY is required (min 32 chars), or ALLOW_DEV_SECRET=1 for local dev:
+SECRET_KEY=$(python3 -c 'import secrets;print(secrets.token_hex(32))') python app.py
+# Flask on http://127.0.0.1:5000
 ```
 
 Test with a real link (a token + an allowed Origin are required now):
