@@ -847,6 +847,60 @@ def index():
     return send_from_directory(app.static_folder, "index.html")
 
 
+# --- Static site files: favicon, robots.txt, sitemap.xml, pages ----------
+# The favicon is SVG-only (no PNG/ICO binary exists). /favicon.ico
+# serves the same SVG so browsers that request it automatically
+# don't 404. Standalone pages live as files under static/ and are
+# served by their slug; unknown slugs 404 rather than leaking any
+# other file.
+_STATIC_PAGES = {
+    "privacy": "privacy.html",
+    "terms": "terms.html",
+    "dmca": "dmca.html",
+    "about": "about.html",
+    "contact": "contact.html",
+    "how-to-download-tiktok-videos-iphone": "how-to-download-tiktok-videos-iphone.html",
+    "how-to-download-tiktok-videos-android": "how-to-download-tiktok-videos-android.html",
+    "how-to-download-tiktok-videos-pc": "how-to-download-tiktok-videos-pc.html",
+}
+
+
+@app.route("/favicon.svg")
+def favicon_svg():
+    return send_from_directory(
+        app.static_folder, "favicon.svg", mimetype="image/svg+xml"
+    )
+
+
+@app.route("/favicon.ico")
+def favicon_ico():
+    return send_from_directory(
+        app.static_folder, "favicon.svg", mimetype="image/svg+xml"
+    )
+
+
+@app.route("/robots.txt")
+def robots_txt():
+    return send_from_directory(
+        app.static_folder, "robots.txt", mimetype="text/plain"
+    )
+
+
+@app.route("/sitemap.xml")
+def sitemap_xml():
+    return send_from_directory(
+        app.static_folder, "sitemap.xml", mimetype="application/xml"
+    )
+
+
+@app.route("/<page>")
+def static_page(page):
+    filename = _STATIC_PAGES.get(page)
+    if not filename:
+        return jsonify({"error": "Not found."}), 404
+    return send_from_directory(app.static_folder, filename)
+
+
 @app.route("/health")
 def health():
     return jsonify({"status": "ok"})
