@@ -19,6 +19,19 @@ PUBLIC_PORT="${PORT:-8000}"
 NGINX_CONF_SRC="/app/nginx.conf"
 NGINX_CONF="/etc/nginx/nginx.conf"
 
+# Fail fast on a bad SECRET_KEY config, before starting anything:
+# the app itself also fails fast on import, but this gives the
+# reason in the log up front instead of a 30s health-check timeout.
+# Local dev uses ALLOW_DEV_SECRET=1 (see app.py / README).
+if [ -z "${SECRET_KEY:-}" ] && [ "${ALLOW_DEV_SECRET:-}" != "1" ]; then
+    echo "start.sh: SECRET_KEY is not set. Set the SECRET_KEY env var to a long random string (at least 32 characters), or ALLOW_DEV_SECRET=1 for local development only." >&2
+    exit 1
+fi
+if [ -n "${SECRET_KEY:-}" ] && [ "${#SECRET_KEY}" -lt 32 ]; then
+    echo "start.sh: SECRET_KEY must be at least 32 characters long." >&2
+    exit 1
+fi
+
 # Render the Nginx config from its template (Nginx cannot read $PORT itself).
 sed -e "s/@PUBLIC_PORT@/${PUBLIC_PORT}/g" \
     -e "s/@INTERNAL_API_PORT@/${INTERNAL_API_PORT}/g" \
