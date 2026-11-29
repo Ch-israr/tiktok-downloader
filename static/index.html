@@ -711,6 +711,36 @@
   var LINK_RE = /^(https?:\/\/)?(www\.|m\.|vt\.|vm\.)?(tiktok\.com)\//i;
   var SHORT_RE = /^(https?:\/\/)?(vt|vm)\.tiktok\.com\//i;
 
+  // Single-use homepage token: the backend issues one per page load
+  // (GET /api/page-token, 5-min expiry, bound to this visitor's IP +
+  // User-Agent) and /api/download refuses calls without a fresh one.
+  // This is what stops another website embedding our API: their
+  // visitors' browsers send that site's Origin and get 403, and a
+  // token minted for one visitor cannot be reused by another.
+  var pageToken = null;
+  var pageTokenAt = 0;
+  var pageTokenPromise = null;
+  function ensurePageToken(){
+    // Tokens expire after 5 minutes server-side; treat a cached one
+    // as stale after 4 minutes so an idle visitor gets a fresh one
+    // instead of a 403 on submit.
+    if (pageToken && Date.now() - pageTokenAt < 240000) return Promise.resolve(pageToken);
+    pageToken = null;
+    if (!pageTokenPromise){
+      pageTokenPromise = fetch('/api/page-token')
+        .then(function(res){ return res.json(); })
+        .then(function(json){
+          pageTokenPromise = null;
+          if (json && json.token){ pageToken = json.token; pageTokenAt = Date.now(); return pageToken; }
+          throw new Error('no token');
+        })
+        .catch(function(err){ pageTokenPromise = null; throw err; });
+    }
+    return pageTokenPromise;
+  }
+  // Fetch one eagerly so it is ready when the visitor hits Get video.
+  ensurePageToken().catch(function(){ /* retried on submit */ });
+
   function showError(strongText, bodyText){
     errorBox.textContent = '';
     var s = document.createElement('strong');
@@ -843,11 +873,23 @@
 
     setLoading(true);
 
-    fetch('/api/download', { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({url: url}) })
+    // The token is single-use: fetch a fresh one for this submit,
+    // send it, then discard it whatever the outcome.
+    ensurePageToken().then(function(token){
+      return fetch('/api/download', { method:'POST', headers:{'Content-Type':'application/json', 'X-Download-Token': token}, body: JSON.stringify({url: url}) });
+    }).catch(function(){
+      setLoading(false);
+      showError("Couldn't start the download.", 'Reload the page and try again.');
+      return null;
+    })
       .then(function(res){
+        if (!res) return null;
+        pageToken = null; // consumed by the backend, single-use
         return res.json().then(function(json){ return {status: res.status, json: json}; });
       })
       .then(function(pair){
+        if (!pair) return; // token-fetch failure already reported above
+        pageToken = null; // ensure a fresh token is fetched next time
         setLoading(false);
         var json = pair.json;
         if (!json || pair.status >= 400 || json.error){
